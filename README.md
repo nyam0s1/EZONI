@@ -55,6 +55,7 @@ Income, recorded input costs, and profit or loss summaries, with date filters to
 * Mobile-Friendly Design: The familiar dark interface adapts to computers and smartphones.
 * Android App: Currently being tested, bringing the same live farm system to Android.
 * Live Records: An internet connection is needed to sign in and work with farm records. The Android offline preview shows layouts only.
+* Native API: The Android client uses the versioned JSON API documented in [API.md](API.md).
 
 ----
 

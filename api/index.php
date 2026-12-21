@@ -32,6 +32,14 @@ if (isset($publicAssets[$assetPath])) {
     exit;
 }
 
+// Versioned JSON API for the native Android client (stateless bearer tokens).
+// It never starts a PHP session and has its own JSON error handling.
+if ($route === '/api/v1' || str_starts_with($route, '/api/v1/')) {
+    $GLOBALS['ezoni_api_route'] = $route;
+    require $projectRoot . '/api/v1/router.php';
+    exit;
+}
+
 if ($route === '/') {
     $route = '/index.php';
 }
