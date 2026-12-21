@@ -1,0 +1,3 @@
+# Deny all direct access to view fragments; they are only included by dashboard entrypoints.
+Order Deny,Allow
+Deny from all

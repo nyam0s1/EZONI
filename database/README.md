@@ -48,4 +48,4 @@ The script is CLI only, imports the schema and editable starter choices, hashes 
 
 The existing registration screen creates pending standard users. Approve those requests from the administrator's Users page, or add users through that page as before.
 
-For separate web and Android databases, run initialization once against each empty database using the intended credentials. Business records in those databases then remain independent. This schema is reconstructed from the repository rather than an export of the unavailable old database.
+The web application and the Android app share this one database: the Android app signs in through the same web application and reads and writes the same records. Initialize the database only once, then create the first administrator with the process environment variables above. This schema is reconstructed from the repository rather than an export of the unavailable old database.
