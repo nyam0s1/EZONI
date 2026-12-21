@@ -15,9 +15,11 @@
 
 // ... (Data fetching logic remains exactly the same) ...
 // Get Date Range (Default: Last 30 Days)
-$start = isset($_GET['start']) ? $_GET['start'] : date('Y-m-d', strtotime('-30 days'));
-$end = isset($_GET['end']) ? $_GET['end'] : date('Y-m-d');
-$action = isset($_GET['action']) ? $_GET['action'] : 'overview';
+$default_start = date('Y-m-d', strtotime('-30 days'));
+$default_end = date('Y-m-d');
+$start = isset($_GET['start']) && ezoni_valid_date($_GET['start']) ? $_GET['start'] : $default_start;
+$end = isset($_GET['end']) && ezoni_valid_date($_GET['end']) ? $_GET['end'] : $default_end;
+$action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : 'overview';
 
 // A. Calculate Total Income (Sales)
 $sql_inc = "SELECT SUM(total_revenue) FROM sales_logs WHERE action_type='Sold' AND DATE(log_date) BETWEEN ? AND ?";
@@ -41,7 +43,7 @@ $stmt->execute([$start, $end]);
 $total_production = $stmt->fetchColumn() ?: 0;
 
 // E. Prepare Chart Data
-$chart_sql = "SELECT DATE(log_date) as d, SUM(total_revenue) as inc FROM sales_logs WHERE action_type='Sold' AND DATE(log_date) BETWEEN ? AND ? GROUP BY d ORDER BY d ASC";
+$chart_sql = "SELECT DATE(log_date) as d, SUM(total_revenue) as inc FROM sales_logs WHERE action_type='Sold' AND DATE(log_date) BETWEEN ? AND ? GROUP BY DATE(log_date) ORDER BY DATE(log_date) ASC";
 $stmt = $pdo->prepare($chart_sql);
 $stmt->execute([$start, $end]);
 $chart_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -50,7 +52,7 @@ $dates = [];
 $incomes = [];
 foreach ($chart_data as $Row) {
     $dates[] = date('M d', strtotime($Row['d']));
-    $incomes[] = $Row['inc'];
+    $incomes[] = (float) $Row['inc'];
 }
 ?>
 
@@ -63,7 +65,7 @@ foreach ($chart_data as $Row) {
 ?>
     <div class="form-container" style="max-width:800px;">
         <div class="form-header">
-            <a href="?page=reports&start=<?php echo $start; ?>&end=<?php echo $end; ?>" class="back-btn">
+            <a href="?page=reports&start=<?php echo urlencode($start); ?>&end=<?php echo urlencode($end); ?>" class="back-btn">
                 <i class="fas fa-arrow-left"></i> Back
             </a>
             <h2>Production Report</h2>
@@ -71,8 +73,8 @@ foreach ($chart_data as $Row) {
 
         <div class="card" style="text-align:left; border-top: 3px solid #2196F3;">
             <div style="margin-bottom:20px; text-align:center;">
-                <p style="color:#aaa; font-size:0.9rem;">Period: <?php echo date('M d', strtotime($start)) . ' - ' . date('M d', strtotime($end)); ?></p>
-                <h1 style="color:#2196F3; font-size:2.5rem; margin:0;"><?php echo number_format($total_production); ?> <span style="font-size:1rem; color:#aaa;">units</span></h1>
+                <p style="color:#aaa; font-size:0.9rem;">Period: <?php echo escape(date('M d', strtotime($start)) . ' - ' . date('M d', strtotime($end))); ?></p>
+                <h1 style="color:#2196F3; font-size:2.5rem; margin:0;"><?php echo number_format((float) $total_production); ?> <span style="font-size:1rem; color:#aaa;">units</span></h1>
                 <p style="color:#aaa;">Total Harvested</p>
             </div>
 
@@ -93,14 +95,14 @@ foreach ($chart_data as $Row) {
                                     <?php echo date('d M Y, H:i', strtotime($h['log_date'])); ?>
                                 </td>
                                 <td data-label="Product">
-                                    <?php echo $h['product_name']; ?>
+                                    <?php echo escape($h['product_name']); ?>
                                 </td>
-                                
+
                                 <td data-label="Quantity" style="font-weight:bold; color:#2196F3;">
-                                    <?php echo $h['quantity'] . ' ' . $h['unit']; ?>
+                                    <?php echo escape($h['quantity']) . ' ' . escape($h['unit']); ?>
                                 </td>
                                 <td data-label="Recorded By">
-                                    <?php echo $h['performed_by']; ?>
+                                    <?php echo escape($h['performed_by']); ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -119,11 +121,11 @@ foreach ($chart_data as $Row) {
             <input type="hidden" name="page" value="reports">
             <div style="flex:1; min-width:150px;">
                 <label style="color:#aaa; font-size:0.9rem;">Start Date</label>
-                <input type="date" name="start" value="<?php echo $start; ?>" required>
+                <input type="date" name="start" value="<?php echo escape($start); ?>" required>
             </div>
             <div style="flex:1; min-width:150px;">
                 <label style="color:#aaa; font-size:0.9rem;">End Date</label>
-                <input type="date" name="end" value="<?php echo $end; ?>" required>
+                <input type="date" name="end" value="<?php echo escape($end); ?>" required>
             </div>
             <button type="submit" style="background:#2196F3; height:45px; min-width:100px;">Filter Report</button>
         </form>
@@ -134,7 +136,7 @@ foreach ($chart_data as $Row) {
         <a href="#" onclick="event.preventDefault(); document.getElementById('history-table').scrollIntoView({behavior: 'smooth'});" style="text-decoration:none; color:inherit; display:block;">
             <div class="metric-card" style="border-left:4px solid #4CAF50; transition:transform 0.2s; cursor:pointer;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
                 <h4>Total Income <i class="fas fa-arrow-down" style="font-size:0.8rem; margin-left:5px; opacity:0.5;"></i></h4>
-                <div class="value" style="color:#4CAF50;">Ksh <?php echo number_format($total_income); ?></div>
+                <div class="value" style="color:#4CAF50;">Ksh <?php echo number_format((float) $total_income); ?></div>
                 <div class="sub-text">From Sales</div>
             </div>
         </a>
@@ -142,7 +144,7 @@ foreach ($chart_data as $Row) {
         <a href="#" onclick="event.preventDefault(); document.getElementById('history-table').scrollIntoView({behavior: 'smooth'});" style="text-decoration:none; color:inherit; display:block;">
             <div class="metric-card" style="border-left:4px solid #ff4b4b; transition:transform 0.2s; cursor:pointer;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
                 <h4>Total Expenses <i class="fas fa-arrow-down" style="font-size:0.8rem; margin-left:5px; opacity:0.5;"></i></h4>
-                <div class="value" style="color:#ff4b4b;">Ksh <?php echo number_format($total_expense); ?></div>
+                <div class="value" style="color:#ff4b4b;">Ksh <?php echo number_format((float) $total_expense); ?></div>
                 <div class="sub-text">From Restocking</div>
             </div>
         </a>
@@ -151,16 +153,16 @@ foreach ($chart_data as $Row) {
             <div class="metric-card" style="border-left:4px solid <?php echo ($net_profit >= 0) ? '#FF9800' : '#ff4b4b'; ?>; transition:transform 0.2s; cursor:pointer;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
                 <h4>Net Profit <i class="fas fa-chart-line" style="font-size:0.8rem; margin-left:5px; opacity:0.5;"></i></h4>
                 <div class="value" style="color:<?php echo ($net_profit >= 0) ? '#FF9800' : '#ff4b4b'; ?>;">
-                    Ksh <?php echo number_format($net_profit); ?>
+                    Ksh <?php echo number_format((float) $net_profit); ?>
                 </div>
                 <div class="sub-text"><?php echo ($net_profit >= 0) ? 'Profit' : 'Loss'; ?></div>
             </div>
         </a>
 
-        <a href="?page=reports&action=production_report&start=<?php echo $start; ?>&end=<?php echo $end; ?>" style="text-decoration:none;">
+        <a href="?page=reports&action=production_report&start=<?php echo urlencode($start); ?>&end=<?php echo urlencode($end); ?>" style="text-decoration:none;">
             <div class="metric-card" style="border-left:4px solid #2196F3; transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
                 <h4>Production <i class="fas fa-external-link-alt" style="font-size:0.8rem; margin-left:5px;"></i></h4>
-                <div class="value" style="color:#2196F3;"><?php echo number_format($total_production); ?></div>
+                <div class="value" style="color:#2196F3;"><?php echo number_format((float) $total_production); ?></div>
                 <div class="sub-text">Units Harvested</div>
             </div>
         </a>
@@ -207,14 +209,14 @@ foreach ($chart_data as $Row) {
                             </td>
                             <td data-label="Type">
                                 <span class="badge <?php echo ($log['type'] == 'Income') ? 'badge-green' : 'badge-red'; ?>">
-                                    <?php echo $log['type']; ?>
+                                    <?php echo escape($log['type']); ?>
                                 </span>
                             </td>
-                            <td data-label="Item"><?php echo $log['item']; ?></td>
-                            <td data-label="Customer" style="color:#ccc;"><?php echo !empty($log['customer_name']) ? htmlspecialchars($log['customer_name']) : '-'; ?></td>
-                            <td data-label="Detail" style="color:#ccc;"><?php echo $log['detail']; ?></td>
+                            <td data-label="Item"><?php echo escape($log['item']); ?></td>
+                            <td data-label="Customer" style="color:#ccc;"><?php echo !empty($log['customer_name']) ? escape($log['customer_name']) : '-'; ?></td>
+                            <td data-label="Detail" style="color:#ccc;"><?php echo escape($log['detail']); ?></td>
                             <td data-label="Amount" style="font-weight:bold; color:<?php echo ($log['type'] == 'Income') ? '#4CAF50' : '#ff4b4b'; ?>;">
-                                <?php echo number_format($log['amount']); ?>
+                                <?php echo number_format((float) $log['amount']); ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

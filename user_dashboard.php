@@ -2,6 +2,10 @@
 session_start();
 require_once 'includes/db.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    ezoni_require_csrf();
+}
+
 // --- SESSION CHECK ---
 $timeout_duration = 1800;
 if (isset($_SESSION['last_activity'])) {
@@ -48,9 +52,9 @@ $page = isset($_GET['page']) ? $_GET['page'] : 'home';
 
             <a href="?page=profile" style="text-decoration:none;">
                 <div style="display:flex; align-items:center; gap:10px; cursor:pointer;">
-                    <span style="color:#aaa; font-size:0.9rem;"><?php echo htmlspecialchars($_SESSION['username']); ?></span>
+                    <span style="color:#aaa; font-size:0.9rem;"><?php echo escape($_SESSION['username']); ?></span>
                     <div style="width:35px; height:35px; background:#4CAF50; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; color:white;">
-                        <?php echo strtoupper(substr($_SESSION['username'], 0, 1)); ?>
+                        <?php echo escape(strtoupper(substr($_SESSION['username'], 0, 1))); ?>
                     </div>
                 </div>
             </a>
@@ -60,7 +64,7 @@ $page = isset($_GET['page']) ? $_GET['page'] : 'home';
         if ($page == 'home') {
         ?>
             <div style="text-align:center; margin-bottom:30px; margin-top:20px;">
-                <h1 style="margin:0; font-weight:300;">Hello, <span style="font-weight:700; color:#4CAF50;"><?php echo htmlspecialchars($_SESSION['username']); ?></span></h1>
+                <h1 style="margin:0; font-weight:300;">Hello, <span style="font-weight:700; color:#4CAF50;"><?php echo escape($_SESSION['username']); ?></span></h1>
                 <p style="color:#888; margin-top:5px;">Select a page to get started</p>
             </div>
             <div class="launchpad-grid">
@@ -87,7 +91,7 @@ $page = isset($_GET['page']) ? $_GET['page'] : 'home';
                 $stmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
                 $stmt->execute([$id]);
                 $stored_hash = $stmt->fetchColumn();
-                if (password_verify($pass, $stored_hash)) {
+                if ($stored_hash !== false && password_verify($pass, $stored_hash)) {
                     $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$id]);
                     session_destroy();
                     echo "<script>alert('Account deleted.'); window.location.href='index.php';</script>";
@@ -100,7 +104,7 @@ $page = isset($_GET['page']) ? $_GET['page'] : 'home';
                 <div class="form-header"><a href="?page=home" class="back-btn"><i class="fas fa-arrow-left"></i> Back</a><h2>Delete Account</h2></div>
                 <div class="card" style="text-align:center; border-top: 3px solid #ff4b4b;">
                     <h3 style="color:#ff4b4b;">Delete Account?</h3>
-                    <p style="color:#aaa; margin-bottom:20px;">This action is permanent.</p><?php if ($error): ?><p style="color:#ff4b4b; margin-bottom:10px;"><?php echo $error; ?></p><?php endif; ?><form method="POST"><div class="password-wrapper" style="margin-bottom:15px;"><input type="password" name="password" placeholder="Confirm Password" required style="text-align:center;"><button type="button" class="toggle-password-btn" onclick="togglePassword(this)"><i class="fas fa-eye"></i></button></div><button type="submit" style="background:#ff4b4b; width:100%;">Confirm Delete</button></form>
+                    <p style="color:#aaa; margin-bottom:20px;">This action is permanent.</p><?php if ($error): ?><p style="color:#ff4b4b; margin-bottom:10px;"><?php echo escape($error); ?></p><?php endif; ?><form method="POST"><?php echo csrf_field(); ?><div class="password-wrapper" style="margin-bottom:15px;"><input type="password" name="password" placeholder="Confirm Password" required style="text-align:center;"><button type="button" class="toggle-password-btn" onclick="togglePassword(this)"><i class="fas fa-eye"></i></button></div><button type="submit" style="background:#ff4b4b; width:100%;">Confirm Delete</button></form>
                 </div>
             </div>
         <?php

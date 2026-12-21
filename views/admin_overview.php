@@ -5,7 +5,13 @@
  * - Update: "Recent Activity" header now links to the full Reports page.
  */
 
-// ... (Calculations logic remains exactly the same) ...
+$rev = 0;
+$total_alerts = 0;
+$animals = 0;
+$users = 0;
+$pending_users = 0;
+$recent_logs = [];
+
 try {
     $today = date('Y-m-d');
     $stmt = $pdo->prepare("SELECT SUM(total_revenue) FROM sales_logs WHERE DATE(log_date) = ? AND action_type='Sold'");
@@ -18,19 +24,14 @@ try {
     $sql_animal_alerts = "SELECT COUNT(*) FROM (SELECT a.species, COUNT(*) as qty, l.min_threshold FROM animals a JOIN species_limits l ON a.species = l.species WHERE a.status='Active' GROUP BY a.species, l.min_threshold HAVING COUNT(*) <= l.min_threshold) as alerts";
     $animal_low = $pdo->query($sql_animal_alerts)->fetchColumn() ?: 0;
 
-    $total_alerts = $stock_low + $prod_low + $animal_low;
-    $animals = $pdo->query("SELECT COUNT(*) FROM animals WHERE status='Active'")->fetchColumn() ?: 0;
-    $users = $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() ?: 0;
-    $pending_users = $pdo->query("SELECT COUNT(*) FROM users WHERE status='pending'")->fetchColumn() ?: 0;
+    $total_alerts = (int) $stock_low + (int) $prod_low + (int) $animal_low;
+    $animals = (int) $pdo->query("SELECT COUNT(*) FROM animals WHERE status='Active'")->fetchColumn();
+    $users = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    $pending_users = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE status='pending'")->fetchColumn();
 
     $sql_recent = "SELECT s.*, p.id as pid FROM sales_logs s LEFT JOIN produce p ON s.product_name = p.name ORDER BY s.id DESC LIMIT 8";
     $recent_logs = $pdo->query($sql_recent)->fetchAll();
 } catch (Exception $e) {
-    $rev = 0;
-    $total_alerts = 0;
-    $animals = 0;
-    $users = 0;
-    $recent_logs = [];
 }
 ?>
 
@@ -48,7 +49,7 @@ try {
     <a href="?page=reports" style="text-decoration:none;">
         <div class="metric-card" style="border-left:4px solid #4CAF50; transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
             <h4>Revenue Today</h4>
-            <div class="value" style="color:#4CAF50;">Ksh <?php echo number_format($rev); ?></div>
+            <div class="value" style="color:#4CAF50;">Ksh <?php echo number_format((float) $rev); ?></div>
             <div class="sub-text">Fresh income</div>
         </div>
     </a>
@@ -97,16 +98,16 @@ try {
                 <?php foreach ($recent_logs as $l): ?>
                     <tr
                         <?php if ($l['pid']): ?>
-                        onclick="window.location.href='?page=sales&action=history&id=<?php echo $l['pid']; ?>'"
+                        onclick="window.location.href='?page=sales&action=history&id=<?php echo (int) $l['pid']; ?>'"
                         style="cursor:pointer;"
-                        title="View History for <?php echo $l['product_name']; ?>"
+                        title="View History for <?php echo escape($l['product_name']); ?>"
                         <?php endif; ?>>
                         <td data-label="Action">
                             <span class="badge <?php echo ($l['action_type'] == 'Sold') ? 'badge-green' : (($l['action_type'] == 'Harvest') ? 'badge-blue' : 'badge-orange'); ?>">
-                                <?php echo $l['action_type']; ?>
+                                <?php echo escape($l['action_type']); ?>
                             </span>
                         </td>
-                        <td data-label="Product"><?php echo $l['product_name']; ?></td>
+                        <td data-label="Product"><?php echo escape($l['product_name']); ?></td>
                         <td data-label="Date & Time" style="color:#888; text-align:right; font-size:0.9rem;">
                             <?php echo date('d M, H:i', strtotime($l['log_date'])); ?>
                         </td>

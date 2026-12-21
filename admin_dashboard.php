@@ -2,6 +2,10 @@
 session_start();
 require_once 'includes/db.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    ezoni_require_csrf();
+}
+
 // --- SESSION CHECK ---
 $timeout_duration = 1800;
 if (isset($_SESSION['last_activity'])) {
@@ -22,7 +26,7 @@ $page = isset($_GET['page']) ? $_GET['page'] : 'overview';
 
 // CHECK FOR PENDING USERS (For Sidebar Badge)
 try {
-    $pending_count = $pdo->query("SELECT COUNT(*) FROM users WHERE status = 'pending'")->fetchColumn();
+    $pending_count = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE status = 'pending'")->fetchColumn();
 } catch (Exception $e) {
     $pending_count = 0;
 }
@@ -51,7 +55,7 @@ try {
 
         <div class="sidebar-profile">
             <small>Logged in as:</small>
-            <h3><?php echo htmlspecialchars($_SESSION['username']); ?></h3>
+            <h3><?php echo escape($_SESSION['username']); ?></h3>
             <span class="role-badge-small">Role: Admin</span>
         </div>
 
@@ -87,9 +91,9 @@ try {
             </div>
             <a href="?page=profile" style="text-decoration:none;">
                 <div style="display:flex; align-items:center; gap:10px; cursor:pointer;">
-                    <span class="user-name-label" style="color:#aaa; font-size:0.9rem;"><?php echo htmlspecialchars($_SESSION['username']); ?></span>
+                    <span class="user-name-label" style="color:#aaa; font-size:0.9rem;"><?php echo escape($_SESSION['username']); ?></span>
                     <div style="width:35px; height:35px; background:#4CAF50; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; color:white;">
-                        <?php echo strtoupper(substr($_SESSION['username'], 0, 1)); ?>
+                        <?php echo escape(strtoupper(substr($_SESSION['username'], 0, 1))); ?>
                     </div>
                 </div>
             </a>
@@ -122,10 +126,10 @@ try {
                 $stmt = $pdo->prepare("SELECT password, role FROM users WHERE id = ?");
                 $stmt->execute([$id]);
                 $user = $stmt->fetch();
-                if (password_verify($pass, $user['password'])) {
+                if ($user && password_verify($pass, $user['password'])) {
                     $can_delete = true;
                     if ($user['role'] == 'admin') {
-                        $admin_count = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+                        $admin_count = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
                         if ($admin_count <= 1) {
                             $can_delete = false;
                             $error = "❌ Action Blocked: You are the only Administrator left.";
@@ -140,7 +144,7 @@ try {
                     $error = "Incorrect Password.";
                 }
             }
-            echo '<div class="form-container"><div class="form-header"><a href="?page=overview" class="back-btn"><i class="fas fa-arrow-left"></i> Back</a><h2>Delete Account</h2></div><div class="card" style="text-align:center; border-top: 3px solid #ff4b4b;"><h3 style="color:#ff4b4b;">Delete Account?</h3><p style="color:#aaa; margin-bottom:20px;">This action is permanent.</p>' . ($error ? '<p style="color:#ff4b4b;">' . $error . '</p>' : '') . '<form method="POST"><div class="password-wrapper" style="margin-bottom:15px;"><input type="password" name="password" placeholder="Confirm Password" required style="text-align:center;"><button type="button" class="toggle-password-btn" onclick="togglePassword(this)"><i class="fas fa-eye"></i></button></div><button type="submit" style="background:#ff4b4b; width:100%;">Confirm Delete</button></form></div></div>';
+            echo '<div class="form-container"><div class="form-header"><a href="?page=overview" class="back-btn"><i class="fas fa-arrow-left"></i> Back</a><h2>Delete Account</h2></div><div class="card" style="text-align:center; border-top: 3px solid #ff4b4b;"><h3 style="color:#ff4b4b;">Delete Account?</h3><p style="color:#aaa; margin-bottom:20px;">This action is permanent.</p>' . ($error ? '<p style="color:#ff4b4b;">' . escape($error) . '</p>' : '') . '<form method="POST">' . csrf_field() . '<div class="password-wrapper" style="margin-bottom:15px;"><input type="password" name="password" placeholder="Confirm Password" required style="text-align:center;"><button type="button" class="toggle-password-btn" onclick="togglePassword(this)"><i class="fas fa-eye"></i></button></div><button type="submit" style="background:#ff4b4b; width:100%;">Confirm Delete</button></form></div></div>';
         } else {
             echo "<div class='card'><h2>404 - Page Not Found</h2></div>";
         }

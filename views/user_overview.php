@@ -7,6 +7,10 @@
  */
 
 // 1. CALCULATE METRICS
+$val_today = 0;
+$total_alerts = 0;
+$animals = 0;
+$recent_logs = [];
 try {
     $today = date('Y-m-d');
 
@@ -16,8 +20,8 @@ try {
     $val_today = $prod_today->fetchColumn() ?: 0;
 
     // Low Stock (All)
-    $stock_low = $pdo->query("SELECT COUNT(*) FROM stock WHERE quantity <= min_threshold")->fetchColumn() ?: 0;
-    $prod_low = $pdo->query("SELECT COUNT(*) FROM produce WHERE quantity <= min_threshold")->fetchColumn() ?: 0;
+    $stock_low = (int) ($pdo->query("SELECT COUNT(*) FROM stock WHERE quantity <= min_threshold")->fetchColumn() ?: 0);
+    $prod_low = (int) ($pdo->query("SELECT COUNT(*) FROM produce WHERE quantity <= min_threshold")->fetchColumn() ?: 0);
 
     // Livestock Alerts
     $sql_animal_alerts = "
@@ -30,12 +34,12 @@ try {
             HAVING COUNT(*) <= l.min_threshold
         ) as alerts
     ";
-    $animal_low = $pdo->query($sql_animal_alerts)->fetchColumn() ?: 0;
+    $animal_low = (int) ($pdo->query($sql_animal_alerts)->fetchColumn() ?: 0);
 
     $total_alerts = $stock_low + $prod_low + $animal_low;
 
     // Active Animals
-    $animals = $pdo->query("SELECT COUNT(*) FROM animals WHERE status='Active'")->fetchColumn() ?: 0;
+    $animals = (int) ($pdo->query("SELECT COUNT(*) FROM animals WHERE status='Active'")->fetchColumn() ?: 0);
 
     // RECENT LOGS (Updated Query with Join)
     $sql_recent = "
@@ -58,7 +62,7 @@ try {
     <a href="?page=sales" style="text-decoration:none;">
         <div class="metric-card" style="transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
             <h4>Production Today</h4>
-            <div class="value"><?php echo $val_today; ?> <small>units</small></div>
+            <div class="value"><?php echo escape($val_today); ?> <small>units</small></div>
             <div class="sub-text">Fresh Harvest</div>
         </div>
     </a>
@@ -99,15 +103,15 @@ try {
                 <?php foreach ($recent_logs as $l): ?>
                     <tr
                         <?php if ($l['pid']): ?>
-                        onclick="window.location.href='?page=sales&action=history&id=<?php echo $l['pid']; ?>'"
+                        onclick="window.location.href='?page=sales&action=history&id=<?php echo (int) $l['pid']; ?>'"
                         style="cursor:pointer;"
                         <?php endif; ?>>
                         <td data-label="Action">
                             <span class="badge <?php echo ($l['action_type'] == 'Sold') ? 'badge-green' : (($l['action_type'] == 'Harvest') ? 'badge-blue' : 'badge-orange'); ?>">
-                                <?php echo $l['action_type']; ?>
+                                <?php echo escape($l['action_type']); ?>
                             </span>
                         </td>
-                        <td data-label="Product"><?php echo $l['product_name']; ?></td>
+                        <td data-label="Product"><?php echo escape($l['product_name']); ?></td>
                         <td data-label="Date & Time" style="font-size:0.9rem; color:#888; text-align:right;">
                             <?php echo date('d M, H:i', strtotime($l['log_date'])); ?>
                         </td>

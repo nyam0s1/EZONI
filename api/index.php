@@ -58,6 +58,8 @@ require_once $projectRoot . '/includes/PdoSessionHandler.php';
 // Authenticated pages and session cookies must never be cached by a shared CDN.
 header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: same-origin');
 
 $forwardedProtocol = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
 $isSecureRequest = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')

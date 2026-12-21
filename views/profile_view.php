@@ -6,35 +6,46 @@
  * Security: Prevents duplicate usernames/emails.
  */
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    ezoni_require_csrf();
+}
+
 $id = $_SESSION['user_id'];
 $success = '';
 $error = '';
 
 // 1. UPDATE INFO LOGIC
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_info'])) {
-    $new_username = trim($_POST['username']);
-    $new_email = trim($_POST['email']);
-    
-    // CHECK 1: Is Username taken?
-    $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ? AND id != ?");
-    $stmt->execute([$new_username, $id]);
-    if ($stmt->rowCount() > 0) {
-        $error = "❌ Username '$new_username' is already taken.";
-    } 
-    // CHECK 2: Is Email taken?
-    else {
-        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id != ?");
-        $stmt->execute([$new_email, $id]);
-        
+    $new_username = trim((string) ($_POST['username'] ?? ''));
+    $new_email = trim((string) ($_POST['email'] ?? ''));
+
+    if ($new_username === '' || strlen($new_username) > 100) {
+        $error = "❌ Username must be 1 to 100 characters long.";
+    } elseif ($new_email === '' || strlen($new_email) > 254 || !filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
+        $error = "❌ Enter a valid email address.";
+    } else {
+        // CHECK 1: Is Username taken?
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ? AND id != ?");
+        $stmt->execute([$new_username, $id]);
         if ($stmt->rowCount() > 0) {
-            $error = "❌ Email '$new_email' is already in use.";
-        } else {
-            $stmt = $pdo->prepare("UPDATE users SET username = ?, email = ? WHERE id = ?");
-            if ($stmt->execute([$new_username, $new_email, $id])) {
-                $_SESSION['username'] = $new_username; 
-                $success = "✅ Profile details updated successfully.";
+            $error = "❌ Username '$new_username' is already taken.";
+        }
+        // CHECK 2: Is Email taken?
+        else {
+            $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id != ?");
+            $stmt->execute([$new_email, $id]);
+
+            if ($stmt->rowCount() > 0) {
+                $error = "❌ Email '$new_email' is already in use.";
             } else {
-                $error = "❌ Database error.";
+                try {
+                    $stmt = $pdo->prepare("UPDATE users SET username = ?, email = ? WHERE id = ?");
+                    $stmt->execute([$new_username, $new_email, $id]);
+                    $_SESSION['username'] = $new_username;
+                    $success = "✅ Profile details updated successfully.";
+                } catch (PDOException $e) {
+                    $error = "❌ That username or email is already in use.";
+                }
             }
         }
     }
@@ -42,23 +53,28 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_info'])) {
 
 // 2. CHANGE PASSWORD LOGIC
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_pass'])) {
-    $current_pass = $_POST['current_password'];
-    $new_pass = $_POST['new_password'];
-    $confirm_pass = $_POST['confirm_password'];
+    $current_pass = (string) ($_POST['current_password'] ?? '');
+    $new_pass = (string) ($_POST['new_password'] ?? '');
+    $confirm_pass = (string) ($_POST['confirm_password'] ?? '');
 
     $stmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
     $stmt->execute([$id]);
     $user_data = $stmt->fetch();
 
-    if (!password_verify($current_pass, $user_data['password'])) {
+    $passwordError = ezoni_password_error($new_pass);
+
+    if (!$user_data || !password_verify($current_pass, $user_data['password'])) {
         $error = "❌ Current password is incorrect.";
     } elseif ($new_pass !== $confirm_pass) {
         $error = "❌ New passwords do not match.";
-    } elseif (strlen($new_pass) < 6) {
-        $error = "❌ Password must be at least 6 characters.";
+    } elseif ($passwordError !== null) {
+        $error = "❌ " . $passwordError;
     } else {
         $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
         $pdo->prepare("UPDATE users SET password = ? WHERE id = ?")->execute([$new_hash, $id]);
+        // Rotate the session and CSRF token after a credential change.
+        session_regenerate_id(true);
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $success = "✅ Password changed successfully.";
     }
 }
@@ -67,6 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_pass'])) {
 $stmt = $pdo->prepare("SELECT username, email, role FROM users WHERE id = ?");
 $stmt->execute([$id]);
 $current_user = $stmt->fetch();
+if (!$current_user) {
+    $current_user = ['username' => (string) ($_SESSION['username'] ?? ''), 'email' => '', 'role' => (string) ($_SESSION['role'] ?? 'user')];
+}
 ?>
 
 <div class="form-container" style="max-width: 1000px;">
@@ -82,12 +101,12 @@ $current_user = $stmt->fetch();
 
     <?php if($success): ?>
         <div style="background: rgba(76, 175, 80, 0.2); color: #4CAF50; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #4CAF50;">
-            <?php echo $success; ?>
+            <?php echo escape($success); ?>
         </div>
     <?php endif; ?>
     <?php if($error): ?>
         <div style="background: rgba(255, 75, 75, 0.2); color: #ff4b4b; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #ff4b4b;">
-            <?php echo $error; ?>
+            <?php echo escape($error); ?>
         </div>
     <?php endif; ?>
 
@@ -96,14 +115,15 @@ $current_user = $stmt->fetch();
         <div class="card" style="flex: 1; min-width: 300px;">
             <h3 style="border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 15px; color: #2196F3;">Edit Details</h3>
             <form method="POST">
+                <?php echo csrf_field(); ?>
                 <label style="color: #aaa; font-size: 0.9rem;">Username</label>
-                <input type="text" name="username" value="<?php echo htmlspecialchars($current_user['username']); ?>" required autocomplete="off" style="margin-bottom: 15px;">
+                <input type="text" name="username" value="<?php echo escape($current_user['username']); ?>" maxlength="100" required autocomplete="off" style="margin-bottom: 15px;">
                 
                 <label style="color: #aaa; font-size: 0.9rem;">Email Address</label>
-                <input type="email" name="email" value="<?php echo htmlspecialchars($current_user['email']); ?>" required autocomplete="off" style="margin-bottom: 15px;">
+                <input type="email" name="email" value="<?php echo escape($current_user['email']); ?>" maxlength="254" required autocomplete="off" style="margin-bottom: 15px;">
 
                 <label style="color: #aaa; font-size: 0.9rem;">Role (Read Only)</label>
-                <input type="text" value="<?php echo ucfirst($current_user['role']); ?>" disabled style="background: #222; color: #666; cursor: not-allowed; border: 1px solid #333;">
+                <input type="text" value="<?php echo escape(ucfirst($current_user['role'])); ?>" disabled style="background: #222; color: #666; cursor: not-allowed; border: 1px solid #333;">
                 
                 <button type="submit" name="update_info" class="badge-blue" style="width: 100%; margin-top: 10px; border: none; padding: 12px; font-size: 1rem; cursor: pointer;">Update Profile</button>
             </form>
@@ -112,6 +132,7 @@ $current_user = $stmt->fetch();
         <div class="card" style="flex: 1; min-width: 300px;">
             <h3 style="border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 15px; color: #4CAF50;">Security</h3>
             <form method="POST">
+                <?php echo csrf_field(); ?>
                 
                 <label style="color: #aaa; font-size: 0.9rem;">Current Password</label>
                 <div class="password-wrapper" style="margin-bottom: 15px;">
@@ -123,7 +144,7 @@ $current_user = $stmt->fetch();
                 
                 <label style="color: #aaa; font-size: 0.9rem;">New Password</label>
                 <div class="password-wrapper" style="margin-bottom: 15px;">
-                    <input type="password" name="new_password" placeholder="New strong password" required>
+                    <input type="password" name="new_password" placeholder="New strong password" minlength="8" maxlength="72" required>
                     <button type="button" class="toggle-password-btn" onclick="togglePassword(this)">
                         <i class="fas fa-eye"></i>
                     </button>
@@ -131,7 +152,7 @@ $current_user = $stmt->fetch();
                 
                 <label style="color: #aaa; font-size: 0.9rem;">Confirm New Password</label>
                 <div class="password-wrapper" style="margin-bottom: 0;">
-                    <input type="password" name="confirm_password" placeholder="Repeat password" required>
+                    <input type="password" name="confirm_password" placeholder="Repeat password" minlength="8" maxlength="72" required>
                     <button type="button" class="toggle-password-btn" onclick="togglePassword(this)">
                         <i class="fas fa-eye"></i>
                     </button>

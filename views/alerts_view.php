@@ -7,6 +7,7 @@
  */
 
 // 1. FETCH DATA
+$all_alerts = [];
 try {
     // A. Stock Alerts
     $stock_alerts = $pdo->query("SELECT id, name, category, quantity, unit, 'stock' as type FROM stock WHERE quantity <= min_threshold")->fetchAll();
@@ -58,7 +59,7 @@ try {
                 <tbody>
                     <?php foreach ($all_alerts as $row): ?>
                         <tr>
-                            <td data-label="Item"><strong><?php echo htmlspecialchars($row['name']); ?></strong></td>
+                            <td data-label="Item"><strong><?php echo escape($row['name']); ?></strong></td>
 
                             <td data-label="Type">
                                 <?php if ($row['type'] == 'stock'): ?>
@@ -69,24 +70,24 @@ try {
                                     <span class="badge" style="background:#2196F3;">Produce</span>
                                 <?php endif; ?>
                                 <br>
-                                <small style="color:#aaa;"><?php echo htmlspecialchars($row['category']); ?></small>
+                                <small style="color:#aaa;"><?php echo escape($row['category']); ?></small>
                             </td>
 
                             <td data-label="Qty">
                                 <span style="color:#ff4b4b; font-weight:bold;">
-                                    <?php echo $row['quantity'] . ' ' . $row['unit']; ?>
+                                    <?php echo escape($row['quantity']) . ' ' . escape($row['unit']); ?>
                                 </span>
                             </td>
 
                             <td data-label="Action" style="text-align:right;">
                                 <?php if ($row['type'] == 'stock'): ?>
-                                    <a href="?page=stock&action=restock&id=<?php echo $row['id']; ?>" class="badge badge-green">Restock</a>
+                                    <a href="?page=stock&action=restock&id=<?php echo (int) $row['id']; ?>" class="badge badge-green">Restock</a>
 
                                 <?php elseif ($row['type'] == 'livestock'): ?>
                                     <a href="?page=animals&action=add&pre_species=<?php echo urlencode($row['name']); ?>" class="badge badge-blue">+ Add</a>
 
                                 <?php elseif ($row['type'] == 'produce'): ?>
-                                    <a href="?page=sales&action=harvest&id=<?php echo $row['id']; ?>" class="badge badge-green">Harvest</a>
+                                    <a href="?page=sales&action=harvest&id=<?php echo (int) $row['id']; ?>" class="badge badge-green">Harvest</a>
                                 <?php endif; ?>
                             </td>
                         </tr>

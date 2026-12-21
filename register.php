@@ -1,4 +1,7 @@
-<?php session_start(); ?>
+<?php
+session_start();
+require_once __DIR__ . '/includes/functions.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -20,25 +23,26 @@
         
         <?php if(isset($_GET['error'])): ?>
             <div style="background: rgba(255, 75, 75, 0.2); color: #ff4b4b; padding: 10px; border-radius: 5px; margin-bottom: 15px;">
-                ⚠️ <?php echo htmlspecialchars($_GET['error']); ?>
+                ⚠️ <?php echo escape($_GET['error']); ?>
             </div>
         <?php endif; ?>
 
         <form method="POST" action="auth_handler.php" style="display: flex; flex-direction: column; gap: 15px; text-align: left;">
+            <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="register"> 
             
-            <input type="text" name="username" placeholder="Username" required autocomplete="off">
-            <input type="email" name="email" placeholder="Email Address" required>
+            <input type="text" name="username" placeholder="Username" maxlength="100" required autocomplete="off">
+            <input type="email" name="email" placeholder="Email Address" maxlength="254" required>
             
             <div class="password-wrapper" style="margin-bottom: 0;">
-                <input type="password" name="password" placeholder="Create Password" required>
+                <input type="password" name="password" placeholder="Create Password (8+ characters)" minlength="8" maxlength="72" required>
                 <button type="button" class="toggle-password-btn" onclick="togglePassword(this)">
                     <i class="fas fa-eye"></i>
                 </button>
             </div>
 
             <div class="password-wrapper" style="margin-bottom: 10px;">
-                <input type="password" name="confirm_password" placeholder="Confirm Password" required>
+                <input type="password" name="confirm_password" placeholder="Confirm Password" minlength="8" maxlength="72" required>
                 <button type="button" class="toggle-password-btn" onclick="togglePassword(this)">
                     <i class="fas fa-eye"></i>
                 </button>

@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/includes/functions.php';
 
 // AUTO-LOGOUT ON APP OPEN
 if (isset($_SESSION['user_id'])) {
@@ -47,11 +48,12 @@ if (isset($_SESSION['user_id'])) {
 
         <?php if (isset($_GET['error'])): ?>
             <div style="background: rgba(255, 75, 75, 0.2); color: #ff4b4b; padding: 12px; border-radius: 8px; margin-bottom: 20px; border: 1px solid rgba(255, 75, 75, 0.3); font-size: 0.9rem;">
-                ⚠️ <?php echo htmlspecialchars($_GET['error']); ?>
+                ⚠️ <?php echo escape($_GET['error']); ?>
             </div>
         <?php endif; ?>
 
         <form method="POST" action="auth_handler.php" style="display: flex; flex-direction: column; gap: 20px;">
+            <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="login">
 
             <input type="text" name="username" placeholder="Username or Email" required autocomplete="off" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">

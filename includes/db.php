@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/database_connection.php';
+require_once __DIR__ . '/functions.php';
 
 try {
     $pdo = ezoniCreateDatabaseConnection();
@@ -9,3 +10,4 @@ try {
     header('Cache-Control: no-store');
     die('Database connection failed. Please try again later.');
 }
+?>
