@@ -4,3 +4,6 @@
 .vercel/
 .agents/
 skills-lock.json
+.idea/
+*.iml
+/EZONI-Android-debug.apk

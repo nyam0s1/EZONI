@@ -1,71 +1,37 @@
-# 🌾 Ezoni Farm ERP
+# EZONI Farm
 
-A Digital Operating System for Modern Agriculture
+Monorepo for EZONI Farm. Both applications share the same PostgreSQL database
+(Neon in production).
 
-EZONI Farm is a Farm Management System designed to bring the daily operations of livestock and crop farming into one place. It replaces manual record-keeping with a central dashboard for animals, farm supplies, produce, sales, and expenses.
+## Layout
 
-🌐 [Open EZONI Farm](https://ezoni-farm.vercel.app/)
+* [`web/`](web/README.md) — PHP web application and the `/api/v1` JSON API,
+  deployed to Vercel.
+* [`android/`](android/README.md) — native Kotlin/Jetpack Compose Android app
+  (offline cache, durable outbox, idempotent sync).
 
-### Repository branches
+Each folder is self-contained: open `web/` for the web project and `android/`
+directly in Android Studio.
 
-* `main`: Stable web application.
-* `web`: Web application source, kept aligned with `main`.
-* `android`: Android application source, with the mobile app currently being tested.
+## Branches
 
-📸 System Previews
+* `main` — current monorepo (web + android).
+* `web` and `android` — historical single-app branches, kept only for history.
 
-1. The Command Center (Dashboard)
+## Deployment notes
 
-An overview of active animals, low-stock alerts, and daily revenue.
+* **Web (Vercel):** the project's Root Directory must be `web` (the build files
+  `vercel.json`, `package.json`, `api/` live inside `web/`).
+* **Android:** build a debug APK from `android/`:
 
-2. Financial Intelligence
+  ```powershell
+  cd android
+  .\gradlew.bat :app:assembleDebug
+  ```
 
-Income, recorded input costs, and profit or loss summaries, with date filters to review past performance.
+## Shared database
 
-----
-
-🚀 Key Features
-
-🐄 Smart Livestock Tracking
-
-* Animal Records: Keeps names, species, breeds, dates of birth, and mother records together.
-* Batch & Tagging: Supports individual tagging (e.g., COW-001) or batch management for flocks (e.g., FLOCK-A).
-* Status History: Tracks animals as active, sick or isolated, deceased, or sold, with a history of changes.
-
-🌱 Stock & Produce Management
-
-* Farm Supplies: Records feed, medicine, and other inputs as they are stocked and used.
-* Harvests & Sales: Tracks produce quantities, harvests, customer sales, and revenue.
-* Low-Stock Alerts: Highlights supplies and produce that reach their chosen minimum levels.
-
-💰 Financial Engine
-
-* Income & Expenses: Compares sales revenue with recorded restocking costs to show profit or loss for a selected period.
-* Visual Reports: Shows income trends over custom date ranges.
-* Transaction History: Keeps sales and supply costs available for review.
-
-🔐 Access & Accountability
-
-* Admin & User Access: Separate roles for managing the system and handling day-to-day farm work.
-* Activity History: Records changes to animals, stock, produce, and user accounts, including who made them and when.
-* Account Management: Admins can approve new users and manage access.
-
-📱 Web & Android
-
-* Mobile-Friendly Design: The familiar dark interface adapts to computers and smartphones.
-* Android App: Currently being tested, bringing the same live farm system to Android.
-* Live Records: An internet connection is needed to sign in and work with farm records. The Android offline preview shows layouts only.
-* Native API: The Android client uses the versioned JSON API documented in [API.md](API.md).
-
-----
-
-👨‍💻 Author
-
-Ian Nyamosi
-
-Role: Full-Stack Developer & System Architect
-
-[LinkedIn Profile](https://www.linkedin.com/in/ian-nyamosii/)
-
-
-*Built with ❤️ and PHP in Nairobi, Kenya.*
+Production is the shared Neon PostgreSQL database. The Android app signs in
+through `/api/v1` using per-device bearer tokens and retries queued writes with
+`Idempotency-Key`; see [`web/API.md`](web/API.md) and
+[`web/database/README.md`](web/database/README.md).
