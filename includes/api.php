@@ -61,6 +61,7 @@ function ezoni_api_boot(): void
 /** Emit a JSON response and stop. */
 function ezoni_api_send(int $status, array $payload): void
 {
+    ezoni_api_idempotency_finish($status, $payload);
     http_response_code($status);
     if (!headers_sent()) {
         header('Content-Type: application/json; charset=utf-8');
@@ -89,6 +90,7 @@ function ezoni_api_error(int $status, string $code, string $message, ?array $fie
 /** 204 response with no body. */
 function ezoni_api_no_content(): void
 {
+    ezoni_api_idempotency_finish(204, null);
     http_response_code(204);
     $GLOBALS['ezoni_api_response_sent'] = true;
     exit;
@@ -471,5 +473,103 @@ function ezoni_api_rollback(PDO $pdo): void
 {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
+    }
+}
+
+/**
+ * Begin an idempotent mutation when the client sends an Idempotency-Key.
+ * The key is scoped to the signed-in user and the request body, so a retried
+ * offline mutation can never be applied twice.
+ */
+function ezoni_api_idempotency_start(PDO $pdo, array $auth, string $method, string $route, array $body): void
+{
+    $GLOBALS['ezoni_api_idempotency'] = null;
+    if (!in_array(strtoupper($method), ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+        return;
+    }
+    $key = (string) ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '');
+    if ($key === '') {
+        return;
+    }
+    if (preg_match('/^[A-Za-z0-9._:-]{8,100}$/', $key) !== 1) {
+        ezoni_api_error(422, 'validation_failed', 'Idempotency-Key must be 8-100 URL-safe characters.', [
+            'idempotency_key' => 'Idempotency-Key must be 8-100 URL-safe characters.',
+        ]);
+    }
+
+    $userId = (int) $auth['user']['id'];
+    $hash = hash('sha256', strtoupper($method) . ' ' . $route . ' ' . json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    $now = ezoni_api_now();
+    $stale = date('Y-m-d H:i:s', time() - 600);
+
+    try {
+        $pdo->prepare('DELETE FROM api_idempotency WHERE created_at < ?')->execute([date('Y-m-d H:i:s', time() - 604800)]);
+        $find = $pdo->prepare('SELECT id, request_hash, response_status, response_body, created_at FROM api_idempotency WHERE user_id = ? AND idempotency_key = ?');
+        $find->execute([$userId, $key]);
+        $existing = $find->fetch(PDO::FETCH_ASSOC);
+
+        if ($existing !== false) {
+            if (!hash_equals((string) $existing['request_hash'], $hash)) {
+                ezoni_api_error(409, 'idempotency_conflict', 'That Idempotency-Key was already used for a different request.');
+            }
+            if ($existing['response_status'] === null) {
+                if ((string) $existing['created_at'] > $stale) {
+                    ezoni_api_error(409, 'idempotency_in_progress', 'That request is already being processed. Try again shortly.');
+                }
+                $pdo->prepare('DELETE FROM api_idempotency WHERE id = ?')->execute([(int) $existing['id']]);
+            } else {
+                $status = (int) $existing['response_status'];
+                $payload = $existing['response_body'] === null ? null : json_decode((string) $existing['response_body'], true);
+                if ($status === 204) {
+                    ezoni_api_no_content();
+                }
+                if (is_array($payload)) {
+                    ezoni_api_send($status, $payload);
+                    exit;
+                }
+                $pdo->prepare('DELETE FROM api_idempotency WHERE id = ?')->execute([(int) $existing['id']]);
+            }
+        }
+
+        $pdo->prepare('INSERT INTO api_idempotency (user_id, idempotency_key, request_hash, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$userId, $key, $hash, $now]);
+    } catch (Throwable $error) {
+        error_log('EZONI API idempotency setup failed: ' . $error->getMessage());
+        return;
+    }
+
+    $GLOBALS['ezoni_api_idempotency'] = [
+        'pdo' => $pdo,
+        'user_id' => $userId,
+        'key' => $key,
+    ];
+}
+
+/** Persist the final response for a retried mutation, or release a failed reservation. */
+function ezoni_api_idempotency_finish(int $status, ?array $payload): void
+{
+    $state = $GLOBALS['ezoni_api_idempotency'] ?? null;
+    if (!is_array($state)) {
+        return;
+    }
+    $GLOBALS['ezoni_api_idempotency'] = null;
+
+    try {
+        $pdo = $state['pdo'];
+        if (($status >= 200 && $status < 300) || in_array($status, [409, 422], true)) {
+            $pdo->prepare('UPDATE api_idempotency SET response_status = ?, response_body = ?, completed_at = ? WHERE user_id = ? AND idempotency_key = ?')
+                ->execute([
+                    $status,
+                    $payload === null ? null : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION),
+                    ezoni_api_now(),
+                    (int) $state['user_id'],
+                    (string) $state['key'],
+                ]);
+        } else {
+            $pdo->prepare('DELETE FROM api_idempotency WHERE user_id = ? AND idempotency_key = ?')
+                ->execute([(int) $state['user_id'], (string) $state['key']]);
+        }
+    } catch (Throwable $error) {
+        error_log('EZONI API idempotency finish failed: ' . $error->getMessage());
     }
 }

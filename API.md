@@ -64,6 +64,22 @@ List endpoints accept `limit` (clamped to a maximum) and `offset` and return:
 `limit` must be numeric; `offset` must be numeric and non-negative. Filters are
 documented per endpoint. Text searches (`q`) are case-insensitive.
 
+## Idempotent retries
+
+Every mutation (`POST`, `PATCH`, `PUT`, `DELETE`) accepts an optional
+`Idempotency-Key` header. The native client sends one unique key per queued
+offline action.
+
+- Keys must be 8–100 URL-safe characters (`A-Z a-z 0-9 . _ : -`).
+- A retry with the same key and the same request body returns the original
+  response instead of applying the change again.
+- Reusing a key with a different body returns `409 idempotency_conflict`.
+- A request still in flight returns `409 idempotency_in_progress`; retry later.
+- Keys are scoped to the signed-in user and are cleaned up after 7 days.
+
+This makes the offline outbox safe to retry after a timeout or lost connection,
+where the client cannot tell whether the write reached the server.
+
 ## Authentication
 
 | Method | Path | Auth | Description |
@@ -602,6 +618,28 @@ curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://ezoni-farm.vercel.app/
 `api_tokens` is included in `database/schema_postgres.sql` and
 `database/schema.sql`. For an existing PostgreSQL database, apply
 `database/migrations/002_api_tokens.sql`; it is safe to run more than once.
+
+The optional idempotency store is `api_idempotency`. It is included in both
+schema files and in `database/migrations/003_api_idempotency.sql` (also safe to
+run more than once). Without the table the API still works, but requests that
+send an `Idempotency-Key` are not replay-protected.
+
+```sql
+CREATE TABLE IF NOT EXISTS api_idempotency (
+    id BIGSERIAL NOT NULL,
+    user_id INTEGER NOT NULL,
+    idempotency_key VARCHAR(100) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    response_status INTEGER NULL DEFAULT NULL,
+    response_body TEXT NULL DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Nairobi'),
+    completed_at TIMESTAMP NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_api_idempotency_user_key UNIQUE (user_id, idempotency_key),
+    CONSTRAINT fk_api_idempotency_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_api_idempotency_created ON api_idempotency (created_at);
+```
 
 ```sql
 CREATE TABLE IF NOT EXISTS api_tokens (

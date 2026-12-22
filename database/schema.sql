@@ -164,3 +164,20 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     KEY idx_api_tokens_expires (expires_at),
     CONSTRAINT fk_api_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Idempotency keys for retried mobile mutations. Only hashes of the request
+-- and the final response are kept so a retry never applies a change twice.
+CREATE TABLE IF NOT EXISTS api_idempotency (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id INT UNSIGNED NOT NULL,
+    idempotency_key VARCHAR(100) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    response_status INT NULL DEFAULT NULL,
+    response_body MEDIUMTEXT NULL DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at DATETIME NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_api_idempotency_user_key (user_id, idempotency_key),
+    KEY idx_api_idempotency_created (created_at),
+    CONSTRAINT fk_api_idempotency_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

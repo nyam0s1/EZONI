@@ -99,6 +99,10 @@ if (!in_array($resource, $protectedResources, true)) {
 $auth = ezoni_api_require_auth($pdo);
 $body = ezoni_api_body();
 
+// Replay-safe retries: the Android client sends an Idempotency-Key with every
+// queued mutation so a retried offline write can never be applied twice.
+ezoni_api_idempotency_start($pdo, $auth, $method, $route, $body);
+
 switch ($resource) {
     case 'overview':
         ezoni_api_handle_overview($pdo, $auth, $method);
